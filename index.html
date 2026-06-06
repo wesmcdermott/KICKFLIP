@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kickflip</title>
+<style>
+:root{
+  --bg:#0f0f0f;--bg-panel:#131313;--bg-raised:#1a1a1a;--bg-hover:#222;
+  --border:#242424;--border-dim:#1c1c1c;
+  --text:#e8e8e8;--text-dim:#909090;--text-dimmer:#666;
+  --accent:#2a9d8f;--accent-hi:#36b5a5;--accent-lo:#1a6b62;
+  --danger:#c0605a;
+  --mono:'JetBrains Mono','Fira Code',ui-monospace,monospace;
+  --sans:-apple-system,'Inter',system-ui,sans-serif;
+  --r:4px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden;user-select:none;font-size:13px;-webkit-font-smoothing:antialiased}
+
+#toolbar{display:flex;align-items:center;gap:3px;padding:5px 10px;background:var(--bg-panel);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap;-webkit-app-region:drag}
+#toolbar.mac{padding-left:80px}
+#toolbar *{-webkit-app-region:no-drag}
+#toolbar h1{font-size:10px;font-weight:600;color:var(--text-dimmer);letter-spacing:.12em;margin-right:8px;font-family:var(--mono);text-transform:uppercase}
+.tbtn{display:flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid transparent;border-radius:var(--r);background:transparent;color:var(--text-dim);cursor:pointer;font-size:11px;font-family:var(--sans);transition:background .1s,color .1s,border-color .1s;white-space:nowrap}
+.tbtn:hover{background:var(--bg-hover);color:var(--text);border-color:var(--border)}
+.tbtn.on{background:rgba(42,157,143,.15);border-color:var(--accent-lo);color:var(--accent)}
+.tsep{width:1px;height:18px;background:var(--border);margin:0 3px;flex-shrink:0}
+.tlbl{font-size:10px;color:var(--text-dimmer);letter-spacing:.04em}
+#zoomR{width:56px;-webkit-appearance:none;height:3px;background:var(--bg-raised);border-radius:2px;outline:none;cursor:pointer}
+#zoomR::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;background:var(--accent);border-radius:50%;cursor:pointer;transition:transform .05s}
+#zoomR:hover::-webkit-slider-thumb{transform:scale(1.3)}
+.slotbtn{padding:2px 9px;border:1px solid var(--border);border-radius:var(--r);background:transparent;color:var(--text-dim);cursor:pointer;font-size:11px;transition:all .12s}
+.slotbtn:hover{background:var(--bg-hover);color:var(--text)}
+.slotbtn.loaded{color:var(--text-dim)}
+.slotbtn.active{background:var(--accent-lo);border-color:var(--accent);color:var(--accent-hi)}
+
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative;min-height:0}
+
+#dropZones{display:flex;gap:12px;padding:16px;height:100%}
+.dz{flex:1;border:1px dashed var(--border);border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--text-dimmer);cursor:pointer;transition:all .15s;position:relative;min-height:0}
+.dz:hover,.dz.over{border-color:var(--accent-lo);color:var(--accent);background:rgba(42,157,143,.04)}
+.dz input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+.dz .big{font-size:42px;font-weight:700;color:var(--text-dimmer);letter-spacing:-.02em}
+.dz .hint{font-size:11px;text-align:center;line-height:1.7;color:var(--text-dimmer)}
+
+#canvasWrap{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+#canvasHolder{position:relative;display:inline-block;line-height:0}
+#mainCanvas{display:block}
+#overlayCanvas{position:absolute;top:0;left:0;pointer-events:none}
+
+/* ── Video bar ────────────────────────────────────────────────── */
+#videoBar{flex-shrink:0;background:var(--bg-panel);border-top:1px solid var(--border);padding:5px 10px;display:none;align-items:center;gap:6px}
+.vbtn{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border:1px solid transparent;border-radius:var(--r);background:transparent;color:var(--text-dim);cursor:pointer;font-size:11px;transition:all .1s;flex-shrink:0;padding:0}
+.vbtn:hover{background:var(--bg-hover);color:var(--text);border-color:var(--border)}
+.vbtn.on{background:rgba(42,157,143,.12);border-color:var(--accent-lo);color:var(--accent)}
+#vcPlayBtn{width:30px;height:28px;color:var(--accent);border-color:rgba(42,157,143,.35)}
+#vcPlayBtn:hover{background:rgba(42,157,143,.08);border-color:var(--accent)}
+#vcSeek{flex:1;-webkit-appearance:none;height:3px;background:var(--bg-raised);border-radius:2px;outline:none;cursor:pointer;min-width:60px}
+#vcSeek::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;background:var(--accent);border-radius:50%;cursor:pointer;transition:transform .05s}
+#vcSeek:hover::-webkit-slider-thumb{transform:scale(1.3)}
+#vcTime{font-size:11px;font-family:var(--mono);color:var(--text-dimmer);white-space:nowrap;flex-shrink:0;min-width:88px;text-align:right}
+#vcSpeed{background:var(--bg-raised);border:1px solid var(--border);border-radius:var(--r);color:var(--text-dim);font-size:10px;font-family:var(--sans);padding:3px 5px;cursor:pointer;flex-shrink:0}
+#vcSpeed:hover{color:var(--text)}
+.vtsep{width:1px;height:16px;background:var(--border);margin:0 2px;flex-shrink:0}
+
+/* ── Trim bar ─────────────────────────────────────────────────── */
+#trimBar{flex-shrink:0;background:var(--bg-panel);border-top:1px solid var(--border);
+  padding:5px 10px;display:none;flex-direction:column;gap:5px}
+.trim-row{display:flex;align-items:center;gap:5px;height:22px}
+.trim-slot-lbl{font-size:9px;font-weight:700;font-family:var(--mono);width:10px;
+  flex-shrink:0;letter-spacing:.04em}
+.trim-tc{font-size:10px;font-family:var(--mono);color:var(--text-dimmer);
+  width:52px;flex-shrink:0;text-align:center}
+.trim-track{flex:1;height:6px;background:var(--bg-raised);border-radius:3px;
+  position:relative;cursor:crosshair;border:1px solid var(--border-dim);min-width:60px}
+.trim-active{position:absolute;top:-1px;bottom:-1px;
+  background:rgba(42,157,143,.18);
+  border-top:1px solid rgba(42,157,143,.45);
+  border-bottom:1px solid rgba(42,157,143,.45);pointer-events:none}
+.trim-handle{position:absolute;top:50%;transform:translate(-50%,-50%);
+  width:3px;height:14px;background:var(--accent);border-radius:1.5px;
+  cursor:ew-resize;box-shadow:0 1px 3px rgba(0,0,0,.6);z-index:2}
+.trim-handle:hover,.trim-handle.th-active{background:var(--accent-hi);width:4px}
+.trim-playhead{position:absolute;top:-4px;bottom:-4px;width:1px;
+  background:rgba(255,255,255,.35);pointer-events:none;z-index:1;
+  transform:translateX(-50%)}
+.tsbtn{display:flex;align-items:center;padding:2px 6px;border:1px solid transparent;
+  border-radius:var(--r);background:transparent;color:var(--text-dimmer);
+  cursor:pointer;font-size:10px;font-family:var(--mono);transition:all .1s;
+  flex-shrink:0;white-space:nowrap;height:18px;line-height:1}
+.tsbtn:hover{background:var(--bg-hover);color:var(--text);border-color:var(--border)}
+.trim-dur{font-size:10px;font-family:var(--mono);color:var(--accent-lo);
+  flex-shrink:0;min-width:44px;text-align:right}
+
+#bottom{flex-shrink:0;background:var(--bg-panel);border-top:1px solid var(--border);padding:5px 10px;display:flex;align-items:center;gap:10px;min-height:36px}
+.cprev{width:22px;height:22px;border-radius:var(--r);border:1px solid var(--border);background:var(--bg-raised);flex-shrink:0}
+.cvals{display:flex;flex-direction:column;gap:1px}
+.crow{display:flex;align-items:center;gap:5px;font-size:10px;font-family:var(--mono);color:var(--text-dimmer)}
+.cpybtn{padding:1px 5px;border:1px solid var(--border);border-radius:3px;background:transparent;color:var(--text-dimmer);cursor:pointer;font-size:9px;transition:all .1s}
+.cpybtn:hover{background:var(--bg-hover);color:var(--text-dim)}
+.cpybtn.ok{background:rgba(42,157,143,.12);border-color:var(--accent-lo);color:var(--accent)}
+.sw-wrap{display:flex;align-items:center;gap:5px;margin-left:4px}
+.sw-lbl{font-size:9px;color:var(--text-dimmer);flex-shrink:0;text-transform:uppercase;letter-spacing:.08em;font-family:var(--mono)}
+#swatches{display:flex;gap:3px;flex-wrap:wrap;align-items:center;max-width:380px}
+.sw{width:20px;height:20px;border-radius:3px;border:1px solid rgba(255,255,255,.08);cursor:pointer;transition:transform .1s;position:relative;flex-shrink:0}
+.sw:hover{transform:scale(1.2);z-index:2}
+.sw-tip{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:var(--bg-panel);border:1px solid var(--border);border-radius:var(--r);padding:3px 6px;font-size:9px;font-family:var(--mono);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:10;color:var(--text-dim)}
+.sw:hover .sw-tip{opacity:1}
+.swclr{padding:1px 5px;border:1px solid var(--border);border-radius:var(--r);background:transparent;color:var(--text-dimmer);cursor:pointer;font-size:9px;flex-shrink:0}
+.swclr:hover{color:var(--danger);border-color:var(--danger)}
+#posInfo{margin-left:auto;font-size:10px;font-family:var(--mono);color:var(--text-dimmer);flex-shrink:0}
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <h1>KICKFLIP</h1>
+
+  <button class="tbtn on" id="btnSlider" onclick="setMode('slider')">
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor">
+      <rect x="0" y="1" width="5.5" height="11" rx="1" opacity=".4"/>
+      <rect x="7.5" y="1" width="5.5" height="11" rx="1" opacity=".4"/>
+      <rect x="6" y="0" width="1" height="13"/>
+    </svg>Slider
+  </button>
+
+  <button class="tbtn" id="btnMagnifier" onclick="setMode('magnifier')">
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+      <circle cx="5" cy="5" r="4"/>
+      <line x1="8.5" y1="8.5" x2="12" y2="12"/>
+    </svg>Magnifier
+  </button>
+
+  <button class="tbtn" id="btnPicker" onclick="setMode('picker')">
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor">
+      <rect x="1" y="1" width="3" height="3"/><rect x="5" y="1" width="3" height="3" opacity=".5"/>
+      <rect x="9" y="1" width="3" height="3"/><rect x="1" y="5" width="3" height="3" opacity=".5"/>
+      <rect x="5" y="5" width="3" height="3"/><rect x="9" y="5" width="3" height="3" opacity=".5"/>
+      <rect x="1" y="9" width="3" height="3"/><rect x="5" y="9" width="3" height="3" opacity=".5"/>
+      <rect x="9" y="9" width="3" height="3"/>
+    </svg>Pixel
+  </button>
+
+  <div class="tsep"></div>
+  <span class="tlbl">Zoom</span>
+  <input type="range" id="zoomR" min="1.5" max="12" step=".5" value="4" oninput="setZoom(this.value)">
+  <span class="tlbl" id="zoomLbl">4×</span>
+
+  <div class="tsep"></div>
+  <button class="tbtn" onclick="swapImages()" title="Swap A and B">
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="1,4 4,1 7,4"/><line x1="4" y1="1" x2="4" y2="9"/>
+      <polyline points="12,9 9,12 6,9"/><line x1="9" y1="12" x2="9" y2="4"/>
+    </svg>Swap
+  </button>
+
+  <div class="tsep" style="margin-left:auto"></div>
+  <button class="tbtn" onclick="browseFile()" title="Open file — auto-routes to empty slot (Cmd/Ctrl+O)">
+    <svg width="12" height="11" viewBox="0 0 12 11" fill="currentColor">
+      <path d="M0 3C0 2.17.67 1.5 1.5 1.5H3.8L4.9 3H10.5C11.33 3 12 3.67 12 4.5V9C12 9.83 11.33 10.5 10.5 10.5h-9C.67 10.5 0 9.83 0 9V3z"/>
+    </svg>
+    Open
+  </button>
+  <div class="tsep"></div>
+  <button class="slotbtn active" id="slotA" onclick="activateSlot('A')" title="Set A as replace target (when both slots are loaded)">A</button>
+  <button class="slotbtn" id="slotB" onclick="activateSlot('B')" title="Set B as replace target (when both slots are loaded)">B</button>
+  <span class="tlbl" style="font-size:10px" id="slotHint">← replace target</span>
+</div>
+
+<input type="file" id="mainFileInput" accept="image/*,video/*" style="display:none">
+
+<div id="main">
+  <div id="dropZones">
+    <div class="dz" id="dzA" ondragover="dzOver(event,'A')" ondragleave="dzLeave('A')" ondrop="dzDrop(event,'A')">
+      <input type="file" accept="image/*,video/*" onchange="fileInput(event,'A')">
+      <div class="big">A</div>
+      <div class="hint">Paste · drag &amp; drop<br>or click to browse<br><span style="font-size:10px;opacity:.5">images &amp; videos</span></div>
+    </div>
+    <div class="dz" id="dzB" ondragover="dzOver(event,'B')" ondragleave="dzLeave('B')" ondrop="dzDrop(event,'B')">
+      <input type="file" accept="image/*,video/*" onchange="fileInput(event,'B')">
+      <div class="big">B</div>
+      <div class="hint">Paste · drag &amp; drop<br>or click to browse<br><span style="font-size:10px;opacity:.5">images &amp; videos</span></div>
+    </div>
+  </div>
+
+  <div id="canvasWrap" style="display:none"
+       ondragover="event.preventDefault()" ondrop="canvasDrop(event)">
+    <div id="canvasHolder">
+      <canvas id="mainCanvas"></canvas>
+      <canvas id="overlayCanvas"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Video playback controls (hidden until a video is loaded) -->
+<div id="videoBar">
+  <button class="vbtn" onclick="goToStart()" title="Go to start (Home)">
+    <svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor">
+      <rect x="0" y="1" width="2" height="9"/>
+      <polygon points="12,1 6,5.5 12,10"/>
+      <polygon points="7,1 1,5.5 7,10"/>
+    </svg>
+  </button>
+  <button class="vbtn" onclick="stepFrame(-1)" title="Step back (,)">
+    <svg width="11" height="11" viewBox="0 0 11 11" fill="currentColor">
+      <rect x="1" y="1" width="2" height="9"/><polygon points="10,1 4,5.5 10,10"/>
+    </svg>
+  </button>
+  <button class="vbtn" id="vcPlayBtn" onclick="togglePlay()" title="Play / Pause (Space)" style="width:34px;height:34px">
+    <svg id="vcPlayIcon" width="13" height="13" viewBox="0 0 13 13" fill="currentColor"><polygon points="2,1 12,6.5 2,12"/></svg>
+  </button>
+  <button class="vbtn" onclick="stepFrame(1)" title="Step forward (.)">
+    <svg width="11" height="11" viewBox="0 0 11 11" fill="currentColor">
+      <rect x="8" y="1" width="2" height="9"/><polygon points="1,1 7,5.5 1,10"/>
+    </svg>
+  </button>
+  <button class="vbtn" onclick="goToEnd()" title="Go to end (End)">
+    <svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor">
+      <polygon points="1,1 7,5.5 1,10"/>
+      <polygon points="6,1 12,5.5 6,10"/>
+      <rect x="11" y="1" width="2" height="9"/>
+    </svg>
+  </button>
+  <div class="vtsep"></div>
+  <input type="range" id="vcSeek" min="0" max="10000" step="1" value="0">
+  <span id="vcTime">0:00 / 0:00</span>
+  <div class="vtsep"></div>
+  <select id="vcSpeed" onchange="setSpeed(this.value)" title="Playback speed">
+    <option value="0.25">0.25×</option>
+    <option value="0.5">0.5×</option>
+    <option value="1" selected>1×</option>
+    <option value="2">2×</option>
+    <option value="4">4×</option>
+  </select>
+  <button class="vbtn" id="vcMuteBtn" onclick="toggleMute()" title="Toggle audio">
+    <svg id="vcMuteIcon" width="13" height="13" viewBox="0 0 13 13" fill="currentColor">
+      <polygon points="1,4 4,4 7,1 7,12 4,9 1,9"/>
+      <path d="M9,4 Q12,6.5 9,9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+  </button>
+  <button class="vbtn on" id="vcSyncBtn" onclick="toggleSync()" title="Keep A and B in sync">
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1,6 Q1,2 6,2 Q9,2 10,4"/><polyline points="8,2 10,4 8,6"/>
+      <path d="M11,6 Q11,10 6,10 Q3,10 2,8"/><polyline points="4,10 2,8 4,6"/>
+    </svg>
+  </button>
+  <button class="vbtn" id="vcLoopBtn" onclick="toggleLoop()" title="Loop playback (L)">
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1,4 Q1,1 4,1 L10,1"/><polyline points="8,3 10,1 8,-1" transform="translate(0,2)"/>
+      <path d="M12,9 Q12,12 9,12 L3,12"/><polyline points="5,10 3,12 5,14" transform="translate(0,-2)"/>
+    </svg>
+  </button>
+  <div class="vtsep"></div>
+  <button class="vbtn" id="vcTrimBtn" onclick="toggleTrimPanel()" title="Trim range (T)">
+    <svg width="14" height="10" viewBox="0 0 14 10" fill="currentColor">
+      <rect x="0" y="1" width="2" height="8" rx="1"/>
+      <rect x="12" y="1" width="2" height="8" rx="1"/>
+      <rect x="3" y="4" width="8" height="2" rx="1" opacity=".45"/>
+      <polygon points="3,1.5 3,8.5 5.5,5"/>
+      <polygon points="11,1.5 11,8.5 8.5,5"/>
+    </svg>
+  </button>
+</div>
+
+<!-- Trim range panel (hidden until toggled) -->
+<div id="trimBar">
+  <div class="trim-row" id="trimRowA" style="display:none">
+    <span class="trim-slot-lbl" style="color:var(--accent)">A</span>
+    <button class="tsbtn" onclick="setTrimIn('A')" title="Set IN at current frame (I)">◀ IN</button>
+    <span class="trim-tc" id="trimTcInA">0:00.00</span>
+    <div class="trim-track" id="trimTrackA">
+      <div class="trim-active" id="trimActiveA"></div>
+      <div class="trim-playhead" id="trimPlayheadA"></div>
+      <div class="trim-handle" id="trimInHandleA" title="Drag to set IN point"></div>
+      <div class="trim-handle" id="trimOutHandleA" title="Drag to set OUT point"></div>
+    </div>
+    <span class="trim-tc" id="trimTcOutA">0:00.00</span>
+    <button class="tsbtn" onclick="setTrimOut('A')" title="Set OUT at current frame (O)">OUT ▶</button>
+    <button class="tsbtn" onclick="resetTrim('A')" title="Clear trim">↺</button>
+    <span class="trim-dur" id="trimDurA"></span>
+  </div>
+  <div class="trim-row" id="trimRowB" style="display:none">
+    <span class="trim-slot-lbl" style="color:var(--text-dimmer)">B</span>
+    <button class="tsbtn" onclick="setTrimIn('B')" title="Set IN at current frame (I)">◀ IN</button>
+    <span class="trim-tc" id="trimTcInB">0:00.00</span>
+    <div class="trim-track" id="trimTrackB">
+      <div class="trim-active" id="trimActiveB"></div>
+      <div class="trim-playhead" id="trimPlayheadB"></div>
+      <div class="trim-handle" id="trimInHandleB" title="Drag to set IN point"></div>
+      <div class="trim-handle" id="trimOutHandleB" title="Drag to set OUT point"></div>
+    </div>
+    <span class="trim-tc" id="trimTcOutB">0:00.00</span>
+    <button class="tsbtn" onclick="setTrimOut('B')" title="Set OUT at current frame (O)">OUT ▶</button>
+    <button class="tsbtn" onclick="resetTrim('B')" title="Clear trim">↺</button>
+    <span class="trim-dur" id="trimDurB"></span>
+  </div>
+</div>
+
+<div id="bottom">
+  <div class="cprev" id="cPrev"></div>
+  <div class="cvals" id="cVals" style="opacity:.3">
+    <div class="crow"><span id="cHex">#——————</span><button class="cpybtn" id="cpyHex" onclick="copyVal('hex')">copy</button></div>
+    <div class="crow"><span id="cRgb">rgb(—, —, —)</span><button class="cpybtn" id="cpyRgb" onclick="copyVal('rgb')">copy</button></div>
+  </div>
+  <div class="sw-wrap">
+    <span class="sw-lbl">Swatches</span>
+    <div id="swatches"></div>
+    <button class="swclr" onclick="clearSwatches()">✕</button>
+  </div>
+  <div id="posInfo">x:— y:—</div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────────
+const S = {
+  imgA: null, imgB: null,
+  sampA: null, sampB: null,
+  ctxA: null, ctxB: null,
+  dispA: null, dispB: null,
+  ctxDispA: null, ctxDispB: null,
+  slider: 0.5,
+  mode: 'slider',
+  zoom: 4,
+  magR: 90,
+  swatches: [],
+  activeSlot: 'A',
+  dragging: false,
+  mouse: {x:0, y:0},
+  color: null,
+};
+
+// ── Media type tracking ────────────────────────────────────────────────────────
+const mediaType = { A: null, B: null };   // 'image' | 'video' | null
+const vids      = { A: null, B: null };   // HTMLVideoElement
+const blobUrls  = { A: null, B: null };   // keep for video lifetime
+
+let videoPlaying = false;
+let videoSync    = true;
+let videoMuted   = false;
+let videoLoop    = false;
+let seekDragging = false;
+let _vidLoopId   = null;
+
+// ── Trim state ─────────────────────────────────────────────────────────────────
+const trim = { A: { in: 0, out: null }, B: { in: 0, out: null } };
+let trimVisible = false;
+let trimDrag = null; // { slot, side }
+
+// ── Canvas refs ────────────────────────────────────────────────────────────────
+const mc   = document.getElementById('mainCanvas');
+const oc   = document.getElementById('overlayCanvas');
+const ctx  = mc.getContext('2d');
+const octx = oc.getContext('2d');
+
+// ── rAF scheduling (for non-video redraws) ─────────────────────────────────────
+let _rPending=false, _oPending=false;
+function schedRender()  { if(!_rPending){ _rPending=true;  requestAnimationFrame(()=>{ _rPending=false;  render();        }); } }
+function schedOverlay() { if(!_oPending){ _oPending=true;  requestAnimationFrame(()=>{ _oPending=false;  renderOverlay(); }); } }
+
+// ── Checkerboard cache ─────────────────────────────────────────────────────────
+let _ckCanvas=null, _ckW=0, _ckH=0;
+function getChecker(w, h) {
+  if (_ckCanvas && _ckW===w && _ckH===h) return _ckCanvas;
+  _ckCanvas=document.createElement('canvas');
+  _ckCanvas.width=w; _ckCanvas.height=h;
+  const c=_ckCanvas.getContext('2d'), sz=10;
+  for (let y=0;y<h;y+=sz) for (let x=0;x<w;x+=sz) {
+    c.fillStyle=((x/sz+y/sz)%2===0)?'#1c1c1c':'#222222';
+    c.fillRect(x,y,sz,sz);
+  }
+  _ckW=w; _ckH=h;
+  return _ckCanvas;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function hasVid() { return !!(vids.A || vids.B); }
+function hasAny()  { return !!(S.imgA||S.imgB||vids.A||vids.B); }
+
+// Returns the drawable source for a slot (HTMLImageElement or HTMLVideoElement)
+function getSource(slot) {
+  if (mediaType[slot]==='video') return vids[slot];
+  return S['img'+slot];
+}
+
+// Natural pixel dimensions for a slot
+function getNatDims(slot) {
+  if (mediaType[slot]==='video' && vids[slot]) return { w: vids[slot].videoWidth,   h: vids[slot].videoHeight };
+  if (S['img'+slot])                           return { w: S['img'+slot].naturalWidth, h: S['img'+slot].naturalHeight };
+  return null;
+}
+
+function fmtTime(s) {
+  if (!isFinite(s)) return '0:00';
+  const m=Math.floor(s/60), ss=Math.floor(s%60);
+  return m+':'+(ss<10?'0':'')+ss;
+}
+
+// ── Image / Video loading ──────────────────────────────────────────────────────
+function activateSlot(s) {
+  S.activeSlot=s;
+  document.getElementById('slotA').classList.toggle('active',s==='A');
+  document.getElementById('slotB').classList.toggle('active',s==='B');
+}
+
+// Auto-route: empty slot first (A before B), fallback to active slot when both loaded
+function pickSlot() {
+  if (!getSource('A')) return 'A';
+  if (!getSource('B')) return 'B';
+  return S.activeSlot;
+}
+
+// Load a file via auto-routing and advance active slot to the other side
+function autoLoad(file) {
+  if (!file) return;
+  const slot = pickSlot();
+  loadFile(file, slot);
+  // Prime the opposite slot as the next auto-route target
+  activateSlot(slot === 'A' ? 'B' : 'A');
+}
+
+// Open the hidden file browser (auto-routes to empty slot)
+function browseFile() {
+  const inp = document.getElementById('mainFileInput');
+  inp.value = '';
+  inp.click();
+}
+
+function loadFile(file, slot) {
+  if (!file) return;
+  // Release any prior blob URL for this slot
+  if (blobUrls[slot]) { URL.revokeObjectURL(blobUrls[slot]); blobUrls[slot]=null; }
+  // Clear old video element
+  if (vids[slot]) { vids[slot].pause(); vids[slot].src=''; vids[slot]=null; mediaType[slot]=null; }
+  // Reset trim for this slot
+  trim[slot] = { in: 0, out: null };
+
+  const url = URL.createObjectURL(file);
+
+  if (file.type.startsWith('video/')) {
+    blobUrls[slot] = url;  // keep alive for video playback
+    const vid = document.createElement('video');
+    vid.preload = 'auto';
+    vid.playsInline = true;
+    vid.muted = true;     // all muted until user unmutes
+    vid.src = url;
+    vid.onloadedmetadata = () => {
+      vids[slot] = vid;
+      mediaType[slot] = 'video';
+      updateSlotBtn(slot, true);
+      setupVideoEvents(slot, vid);
+      onLoad();
+    };
+  } else if (file.type.startsWith('image/')) {
+    const img = new Image();
+    img.onload = () => {
+      const sc = document.createElement('canvas');
+      sc.width=img.naturalWidth; sc.height=img.naturalHeight;
+      const scCtx=sc.getContext('2d',{willReadFrequently:true});
+      scCtx.drawImage(img,0,0);
+      if (slot==='A') { S.imgA=img; S.sampA=sc; S.ctxA=scCtx; }
+      else            { S.imgB=img; S.sampB=sc; S.ctxB=scCtx; }
+      mediaType[slot]='image';
+      URL.revokeObjectURL(url);
+      updateSlotBtn(slot, true);
+      onLoad();
+    };
+    img.src=url;
+  }
+}
+
+function setupVideoEvents(slot, vid) {
+  vid.addEventListener('timeupdate', ()=>{
+    // Primary time source: A if loaded, else B
+    if (slot==='A' || (!vids.A && slot==='B')) updateSeekUI();
+    // Sync B to A while playing — only while A's time is within B's duration
+    if (videoSync && slot==='A' && vids.B && videoPlaying) {
+      const bDur = vids.B.duration || 0;
+      if (vid.currentTime <= bDur) {
+        const diff=Math.abs(vid.currentTime-vids.B.currentTime);
+        if (diff>0.15) vids.B.currentTime=vid.currentTime;
+      }
+    }
+  });
+
+  vid.addEventListener('seeked', ()=>{
+    if (!videoPlaying) { updateDispCanvases(); schedRender(); }
+    if (slot==='A'||(!vids.A)) updateSeekUI();
+  });
+
+  vid.addEventListener('ended', ()=>{
+    if (slot==='A'||(slot==='B'&&!vids.A)) {
+      // Primary slot ended — loop or stop everything
+      if (videoLoop) {
+        if (vids.A) vids.A.currentTime = trim.A.in || 0;
+        if (vids.B) vids.B.currentTime = trim.B.in || 0;
+        playVideos();
+      } else {
+        pauseVideos();
+      }
+    } else if (slot==='B' && vids.A && videoPlaying) {
+      // B ended while A is still going — safety net (checkTrimBounds normally catches this first)
+      if (videoLoop) {
+        vids.A.currentTime = trim.A.in || 0;
+        if (vids.A.paused) vids.A.play().catch(()=>{});
+        vid.currentTime = trim.B.in || 0;
+        vid.play().catch(()=>{});
+      } else {
+        pauseVideos();
+      }
+    }
+  });
+
+  vid.addEventListener('loadeddata', ()=>{
+    // First frame available — render it
+    updateDispCanvases(); schedRender();
+  });
+}
+
+function updateSlotBtn(slot, ok) {
+  const b=document.getElementById('slot'+slot);
+  b.classList.toggle('loaded', ok);
+  b.textContent = ok ? slot+' ✓' : slot;
+}
+
+function onLoad() {
+  const any=hasAny();
+  document.getElementById('dropZones').style.display = any ? 'none' : 'flex';
+  document.getElementById('canvasWrap').style.display = any ? 'flex'  : 'none';
+  if (any) { resizeCanvas(); updateDispCanvases(); schedRender(); }
+
+  const videoLoaded = hasVid();
+  document.getElementById('videoBar').style.display = videoLoaded ? 'flex' : 'none';
+  if (videoLoaded) updateSeekUI();
+  updateTrimUI('A');
+  updateTrimUI('B');
+
+  // Update slot hint: show "replace target" only when both slots are full
+  const bothLoaded = !!(getSource('A') && getSource('B'));
+  const hint = document.getElementById('slotHint');
+  hint.textContent = bothLoaded ? '← replace target' : '← auto-routing';
+  hint.style.opacity = bothLoaded ? '1' : '.45';
+}
+
+function swapImages() {
+  [S.imgA,  S.imgB]          = [S.imgB,  S.imgA];
+  [S.sampA, S.sampB]         = [S.sampB, S.sampA];
+  [S.ctxA,  S.ctxB]          = [S.ctxB,  S.ctxA];
+  [S.dispA, S.dispB]         = [S.dispB, S.dispA];
+  [S.ctxDispA, S.ctxDispB]   = [S.ctxDispB, S.ctxDispA];
+  [vids.A,  vids.B]          = [vids.B,  vids.A];
+  [mediaType.A, mediaType.B] = [mediaType.B, mediaType.A];
+  [blobUrls.A,  blobUrls.B]  = [blobUrls.B,  blobUrls.A];
+  updateSlotBtn('A', !!(getSource('A'))); updateSlotBtn('B', !!(getSource('B')));
+  schedRender();
+}
+
+// ── Canvas sizing ──────────────────────────────────────────────────────────────
+function resizeCanvas() {
+  const wrap=document.getElementById('canvasWrap');
+  const dims=getNatDims('A')||getNatDims('B');
+  if (!dims) return;
+  const cw=wrap.clientWidth-4, ch=wrap.clientHeight-4;
+  const scale=Math.min(cw/dims.w, ch/dims.h, 1);
+  const W=Math.round(dims.w*scale), H=Math.round(dims.h*scale);
+  mc.width=W; mc.height=H; mc.style.width=W+'px'; mc.style.height=H+'px';
+  oc.width=W; oc.height=H; oc.style.width=W+'px'; oc.style.height=H+'px';
+  _ckW=0; _ckH=0;
+}
+
+function updateDispCanvases() {
+  const W=mc.width, H=mc.height;
+  if (!W||!H) return;
+  ['A','B'].forEach(s=>{
+    const src=getSource(s);
+    if (!src) return;
+    if (mediaType[s]==='video' && src.readyState<2) return;
+    let c=S['disp'+s];
+    if (!c||c.width!==W||c.height!==H) {
+      c=document.createElement('canvas'); c.width=W; c.height=H;
+      S['disp'+s]=c; S['ctxDisp'+s]=c.getContext('2d',{willReadFrequently:true});
+    }
+    S['ctxDisp'+s].drawImage(src,0,0,W,H);
+  });
+}
+
+// ── Video render loop ──────────────────────────────────────────────────────────
+function startVidLoop() {
+  if (_vidLoopId!==null) return;
+  function tick() {
+    checkTrimBounds();
+    updateDispCanvases();
+    render();
+    if (S.mode==='magnifier') renderOverlay();
+    _vidLoopId = videoPlaying ? requestAnimationFrame(tick) : null;
+  }
+  _vidLoopId=requestAnimationFrame(tick);
+}
+
+function stopVidLoop() {
+  if (_vidLoopId!==null) { cancelAnimationFrame(_vidLoopId); _vidLoopId=null; }
+  updateDispCanvases(); schedRender();
+}
+
+// ── Main render ───────────────────────────────────────────────────────────────
+function render() {
+  const W=mc.width, H=mc.height;
+  ctx.drawImage(getChecker(W,H),0,0);
+
+  const srcA=getSource('A'), srcB=getSource('B');
+
+  if (srcA && srcB) {
+    const sx=Math.round(S.slider*W);
+    ctx.save(); ctx.beginPath(); ctx.rect(0,0,sx,H); ctx.clip();
+    ctx.drawImage(srcA,0,0,W,H); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(sx,0,W-sx,H); ctx.clip();
+    ctx.drawImage(srcB,0,0,W,H); ctx.restore();
+    if (S.mode==='slider') drawHandle(sx,H);
+    label('A',10,20); label('B',W-18,20);
+  } else {
+    const src=srcA||srcB;
+    if (src) { ctx.drawImage(src,0,0,W,H); label(srcA?'A':'B',10,20); }
+  }
+}
+
+function label(txt, x, y) {
+  ctx.save();
+  ctx.font='600 10px -apple-system,sans-serif';
+  ctx.shadowColor='rgba(0,0,0,.9)'; ctx.shadowBlur=8;
+  ctx.fillStyle='rgba(42,157,143,.85)';
+  ctx.fillText(txt,x,y);
+  ctx.restore();
+}
+
+function drawHandle(x, H) {
+  ctx.save();
+  ctx.shadowColor='rgba(0,0,0,.7)'; ctx.shadowBlur=8;
+  ctx.strokeStyle='rgba(42,157,143,.7)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  ctx.shadowBlur=0;
+  const hy=H*.5;
+  ctx.fillStyle='#2a9d8f';
+  ctx.strokeStyle='rgba(0,0,0,.35)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.arc(x,hy,12,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.85)';
+  ctx.beginPath(); ctx.moveTo(x-7,hy); ctx.lineTo(x-3,hy-4); ctx.lineTo(x-3,hy+4); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x+7,hy); ctx.lineTo(x+3,hy-4); ctx.lineTo(x+3,hy+4); ctx.fill();
+  ctx.restore();
+}
+
+// ── Overlay render ────────────────────────────────────────────────────────────
+function renderOverlay() {
+  octx.clearRect(0,0,oc.width,oc.height);
+  const {x,y}=S.mouse;
+  if (S.mode==='magnifier') drawMag(x,y);
+  if (S.mode==='picker')    drawPixGrid(x,y);
+}
+
+function drawMag(mx, my) {
+  const R=S.magR, zoom=S.zoom;
+  const srcW=(R*2)/zoom, srcH=(R*2)/zoom;
+  const srcX=mx-srcW/2, srcY=my-srcH/2;
+
+  octx.save();
+  octx.beginPath(); octx.arc(mx,my,R,0,Math.PI*2); octx.clip();
+  octx.drawImage(getChecker(oc.width,oc.height),0,0);
+
+  function half(disp, side) {
+    if (!disp) return;
+    octx.save();
+    octx.beginPath();
+    if (side==='L') octx.rect(mx-R,my-R,R,R*2);
+    else            octx.rect(mx,  my-R,R,R*2);
+    octx.clip();
+    octx.drawImage(disp,srcX,srcY,srcW,srcH,mx-R,my-R,R*2,R*2);
+    octx.restore();
+  }
+
+  if (S.dispA && S.dispB) { half(S.dispA,'L'); half(S.dispB,'R'); }
+  else {
+    const disp=S.dispA||S.dispB;
+    if (disp) octx.drawImage(disp,srcX,srcY,srcW,srcH,mx-R,my-R,R*2,R*2);
+  }
+
+  if (getSource('A') && getSource('B')) {
+    octx.strokeStyle='rgba(42,157,143,.5)'; octx.lineWidth=1;
+    octx.beginPath(); octx.moveTo(mx,my-R); octx.lineTo(mx,my+R); octx.stroke();
+  }
+
+  octx.strokeStyle='rgba(42,157,143,.7)'; octx.lineWidth=1;
+  const cs=5;
+  octx.beginPath();
+  octx.moveTo(mx-cs,my); octx.lineTo(mx-2,my);
+  octx.moveTo(mx+2,my);  octx.lineTo(mx+cs,my);
+  octx.moveTo(mx,my-cs); octx.lineTo(mx,my-2);
+  octx.moveTo(mx,my+2);  octx.lineTo(mx,my+cs);
+  octx.stroke();
+  octx.restore();
+
+  octx.strokeStyle='rgba(42,157,143,.9)'; octx.lineWidth=1.5;
+  octx.shadowColor='rgba(0,0,0,.7)'; octx.shadowBlur=10;
+  octx.beginPath(); octx.arc(mx,my,R,0,Math.PI*2); octx.stroke();
+  octx.shadowBlur=0;
+
+  if (getSource('A') && getSource('B')) {
+    octx.font='600 9px -apple-system,sans-serif';
+    octx.fillStyle='rgba(42,157,143,.75)'; octx.textAlign='center';
+    octx.fillText('A',mx-R*.55,my+R-8);
+    octx.fillText('B',mx+R*.55,my+R-8);
+  }
+}
+
+function drawPixGrid(mx, my) {
+  const N=11, cell=13, half=Math.floor(N/2);
+  const GW=N*cell, GH=N*cell;
+  const W=oc.width, H=oc.height;
+
+  const useA=!getSource('B')||(mx<=S.slider*mc.width);
+  const slot=useA?'A':'B';
+
+  let sampCtx, natW, natH;
+  if (mediaType[slot]==='video') {
+    // Sample from display canvas for video (display resolution)
+    sampCtx=S['ctxDisp'+slot];
+    natW=mc.width; natH=mc.height;
+  } else {
+    const img=useA?(S.imgA||S.imgB):S.imgB;
+    sampCtx=useA?(S.ctxA||S.ctxB):S.ctxB;
+    if (!img||!sampCtx) return;
+    natW=img.naturalWidth; natH=img.naturalHeight;
+  }
+  if (!sampCtx) return;
+
+  const scx=natW/mc.width, scy=natH/mc.height;
+  const imgX=Math.round(mx*scx), imgY=Math.round(my*scy);
+
+  const bx0=Math.max(0,imgX-half), by0=Math.max(0,imgY-half);
+  const bx1=Math.min(natW,imgX+half+1), by1=Math.min(natH,imgY+half+1);
+  const bw=bx1-bx0, bh=by1-by0;
+  const bd=bw>0&&bh>0?sampCtx.getImageData(bx0,by0,bw,bh).data:null;
+
+  function px(ix,iy) {
+    if (ix<bx0||iy<by0||ix>=bx1||iy>=by1||!bd) return [30,30,30];
+    const i=((iy-by0)*bw+(ix-bx0))*4;
+    return [bd[i],bd[i+1],bd[i+2]];
+  }
+
+  let gx=mx+22, gy=my-GH/2-10;
+  if (gx+GW+8>W) gx=mx-GW-22;
+  gy=Math.max(4,Math.min(H-GH-22,gy));
+
+  octx.fillStyle='rgba(10,10,10,.96)';
+  octx.fillRect(gx-3,gy-3,GW+6,GH+22);
+
+  let cr,cg,cb;
+  for (let dy=-half;dy<=half;dy++) {
+    for (let dx=-half;dx<=half;dx++) {
+      const [r,g,b]=px(imgX+dx,imgY+dy);
+      if (dx===0&&dy===0){cr=r;cg=g;cb=b;}
+      octx.fillStyle=`rgb(${r},${g},${b})`;
+      octx.fillRect(gx+(dx+half)*cell,gy+(dy+half)*cell,cell,cell);
+    }
+  }
+
+  octx.strokeStyle='rgba(0,0,0,.45)'; octx.lineWidth=.5;
+  for (let i=1;i<N;i++){
+    octx.beginPath(); octx.moveTo(gx+i*cell,gy); octx.lineTo(gx+i*cell,gy+GH); octx.stroke();
+    octx.beginPath(); octx.moveTo(gx,gy+i*cell); octx.lineTo(gx+GW,gy+i*cell); octx.stroke();
+  }
+
+  const cx0=gx+half*cell, cy0=gy+half*cell;
+  octx.strokeStyle='rgba(42,157,143,.9)'; octx.lineWidth=1.5;
+  octx.strokeRect(cx0+.5,cy0+.5,cell-1,cell-1);
+
+  octx.strokeStyle='rgba(255,255,255,.1)'; octx.lineWidth=1;
+  octx.strokeRect(gx,gy,GW,GH);
+
+  octx.font='9px monospace'; octx.fillStyle='rgba(42,157,143,.6)';
+  octx.textAlign='left';  octx.fillText(useA?'A':'B',gx,gy+GH+14);
+  octx.fillStyle='rgba(144,144,144,.55)';
+  octx.textAlign='right'; octx.fillText(`${imgX}, ${imgY}`,gx+GW,gy+GH+14);
+
+  octx.strokeStyle='rgba(42,157,143,.2)'; octx.lineWidth=1;
+  octx.setLineDash([3,3]);
+  octx.beginPath(); octx.moveTo(mx,0); octx.lineTo(mx,H); octx.stroke();
+  octx.beginPath(); octx.moveTo(0,my); octx.lineTo(W,my); octx.stroke();
+  octx.setLineDash([]);
+
+  if (cr!==undefined) updateColor({r:cr,g:cg,b:cb});
+}
+
+// ── Color ─────────────────────────────────────────────────────────────────────
+function sampleAt(cx, cy) {
+  const useA=!getSource('B')||(cx<=S.slider*mc.width);
+  const dispCtx=useA?(S.ctxDispA||S.ctxDispB):S.ctxDispB;
+  if (!dispCtx) return null;
+  const px=Math.max(0,Math.min(mc.width-1,  Math.round(cx)));
+  const py=Math.max(0,Math.min(mc.height-1, Math.round(cy)));
+  const d=dispCtx.getImageData(px,py,1,1).data;
+  return {r:d[0],g:d[1],b:d[2]};
+}
+
+function sampleAtFull(cx, cy) {
+  const useA=!getSource('B')||(cx<=S.slider*mc.width);
+  const slot=useA?'A':'B';
+  if (mediaType[slot]==='video') {
+    // Use display canvas for video (no full-res access without drawImage to temp)
+    const dispCtx=S['ctxDisp'+slot];
+    if (!dispCtx) return null;
+    const px=Math.max(0,Math.min(mc.width-1,  Math.round(cx)));
+    const py=Math.max(0,Math.min(mc.height-1, Math.round(cy)));
+    const d=dispCtx.getImageData(px,py,1,1).data;
+    return {r:d[0],g:d[1],b:d[2]};
+  }
+  const img    =useA?(S.imgA||S.imgB):S.imgB;
+  const sampCtx=useA?(S.ctxA||S.ctxB):S.ctxB;
+  if (!img||!sampCtx) return null;
+  const px=Math.max(0,Math.min(img.naturalWidth-1,  Math.round(cx*img.naturalWidth/mc.width)));
+  const py=Math.max(0,Math.min(img.naturalHeight-1, Math.round(cy*img.naturalHeight/mc.height)));
+  const d=sampCtx.getImageData(px,py,1,1).data;
+  return {r:d[0],g:d[1],b:d[2]};
+}
+
+function toHex(c) {
+  return '#'+[c.r,c.g,c.b].map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+
+function updateColor(c) {
+  S.color=c;
+  const hex=toHex(c);
+  document.getElementById('cPrev').style.background=hex;
+  document.getElementById('cHex').textContent=hex;
+  document.getElementById('cRgb').textContent=`rgb(${c.r}, ${c.g}, ${c.b})`;
+  document.getElementById('cVals').style.opacity='1';
+}
+
+function copyVal(type) {
+  if (!S.color) return;
+  const text=type==='hex'?toHex(S.color):`rgb(${S.color.r}, ${S.color.g}, ${S.color.b})`;
+  navigator.clipboard.writeText(text).then(()=>{
+    const id=type==='hex'?'cpyHex':'cpyRgb';
+    const btn=document.getElementById(id);
+    btn.textContent='✓'; btn.classList.add('ok');
+    setTimeout(()=>{ btn.textContent='copy'; btn.classList.remove('ok'); },1200);
+  });
+}
+
+function addSwatch(c) {
+  const hex=toHex(c);
+  if (S.swatches.some(s=>toHex(s)===hex)) return;
+  S.swatches.push({...c}); renderSwatches();
+}
+
+function renderSwatches() {
+  const el=document.getElementById('swatches');
+  el.innerHTML='';
+  S.swatches.forEach(c=>{
+    const hex=toHex(c);
+    const d=document.createElement('div');
+    d.className='sw'; d.style.background=hex;
+    d.innerHTML=`<div class="sw-tip">${hex}<br>rgb(${c.r}, ${c.g}, ${c.b})</div>`;
+    d.onclick=()=>{
+      navigator.clipboard.writeText(hex);
+      d.style.outline='2px solid #0055bb';
+      setTimeout(()=>d.style.outline='',800);
+    };
+    el.appendChild(d);
+  });
+}
+
+function clearSwatches() { S.swatches=[]; renderSwatches(); }
+
+// ── Video playback controls ───────────────────────────────────────────────────
+function togglePlay() { videoPlaying ? pauseVideos() : playVideos(); }
+
+function playVideos() {
+  videoPlaying=true;
+  setPlayIcon(true);
+  // Explicitly reset any ended or out-of-range video BEFORE calling play().
+  // play() on an ended video auto-seeks to 0 asynchronously, so reading
+  // A.currentTime right after A.play() still returns the old end position —
+  // which corrupts the B sync step. Resetting currentTime here is synchronous.
+  const effOut=getEffectiveOut();
+  ['A','B'].forEach(s=>{
+    const vid=vids[s]; if (!vid) return;
+    const inPt=trim[s].in||0;
+    if (vid.ended || vid.currentTime<inPt || (isFinite(effOut)&&effOut>0&&vid.currentTime>=effOut))
+      vid.currentTime=inPt;
+  });
+  if (vids.A) vids.A.play();
+  if (vids.B) { if (videoSync&&vids.A) vids.B.currentTime=vids.A.currentTime; vids.B.play(); }
+  startVidLoop();
+}
+
+function pauseVideos() {
+  videoPlaying=false;
+  setPlayIcon(false);
+  if (vids.A) vids.A.pause();
+  if (vids.B) vids.B.pause();
+  stopVidLoop();
+}
+
+function setPlayIcon(playing) {
+  document.getElementById('vcPlayIcon').innerHTML = playing
+    ? '<rect x="2" y="1" width="3" height="11"/><rect x="8" y="1" width="3" height="11"/>'
+    : '<polygon points="2,1 12,6.5 2,12"/>';
+}
+
+function stepFrame(dir) {
+  const wasPlaying=videoPlaying;
+  if (wasPlaying) pauseVideos();
+  const dt=1/30;
+  if (vids.A) {
+    const lo=trim.A.in||0, hi=isFinite(getTrimOut('A'))?getTrimOut('A'):vids.A.duration||0;
+    vids.A.currentTime=Math.max(lo,Math.min(hi,vids.A.currentTime+dir*dt));
+  }
+  if (vids.B&&videoSync) {
+    const lo=trim.B.in||0, hi=isFinite(getTrimOut('B'))?getTrimOut('B'):vids.B.duration||0;
+    vids.B.currentTime=Math.max(lo,Math.min(hi,vids.B.currentTime+dir*dt));
+  }
+  updateDispCanvases(); schedRender(); updateSeekUI();
+}
+
+function goToStart() {
+  const wasPlaying=videoPlaying; if(wasPlaying) pauseVideos();
+  if(vids.A) vids.A.currentTime=trim.A.in||0;
+  if(vids.B) vids.B.currentTime=videoSync?(trim.A.in||0):(trim.B.in||0);
+  updateDispCanvases(); schedRender(); updateSeekUI();
+}
+
+function goToEnd() {
+  const wasPlaying=videoPlaying; if(wasPlaying) pauseVideos();
+  const out=getEffectiveOut();
+  const t=isFinite(out)?out:Math.max(vids.A?.duration||0,vids.B?.duration||0);
+  if(vids.A) vids.A.currentTime=Math.min(t,vids.A.duration||t);
+  if(vids.B) vids.B.currentTime=Math.min(t,vids.B.duration||t);
+  updateDispCanvases(); schedRender(); updateSeekUI();
+}
+
+function toggleMute() {
+  videoMuted=!videoMuted;
+  if (vids.A) vids.A.muted=videoMuted;
+  // B stays muted always (avoid double audio); only A carries audio
+  document.getElementById('vcMuteBtn').classList.toggle('on', videoMuted);
+  // Update icon
+  document.getElementById('vcMuteIcon').innerHTML = videoMuted
+    ? '<polygon points="1,4 4,4 7,1 7,12 4,9 1,9"/><line x1="9" y1="4" x2="13" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="13" y1="4" x2="9" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
+    : '<polygon points="1,4 4,4 7,1 7,12 4,9 1,9"/><path d="M9,4 Q12,6.5 9,9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>';
+}
+
+function toggleSync() {
+  videoSync=!videoSync;
+  document.getElementById('vcSyncBtn').classList.toggle('on', videoSync);
+  if (videoSync && vids.A && vids.B) vids.B.currentTime=vids.A.currentTime;
+}
+
+function toggleLoop() {
+  videoLoop=!videoLoop;
+  document.getElementById('vcLoopBtn').classList.toggle('on', videoLoop);
+}
+
+// ── Trim functions ────────────────────────────────────────────────────────────
+function fmtTC(s) {
+  if (!isFinite(s)||s<0) s=0;
+  const m=Math.floor(s/60), sec=s%60;
+  return m+':'+(sec<10?'0':'')+sec.toFixed(2);
+}
+
+// Returns the explicit OUT point, or Infinity when no trim is set.
+// Callers that need the actual video duration for display use vid.duration directly.
+function getTrimOut(slot) {
+  return trim[slot].out !== null ? trim[slot].out : Infinity;
+}
+
+// The effective playback end — the shortest of A's and B's play-out points.
+// When no trim is set, a slot contributes its natural clip duration.
+// This is the single unified stop time used by the seek bar and checkTrimBounds.
+function getEffectiveOut() {
+  let out = Infinity;
+  if (vids.A) {
+    const aOut = trim.A.out !== null ? trim.A.out : (vids.A.duration || Infinity);
+    out = Math.min(out, aOut);
+  }
+  if (vids.B) {
+    const bOut = trim.B.out !== null ? trim.B.out : (vids.B.duration || Infinity);
+    out = Math.min(out, bOut);
+  }
+  return out;
+}
+
+function setTrimIn(slot, time) {
+  const vid=vids[slot]; if (!vid||!vid.duration) return;
+  const t=time!==undefined?time:vid.currentTime;
+  const out=getTrimOut(slot);
+  trim[slot].in=Math.max(0,Math.min(isFinite(out)?out-0.066:vid.duration-0.066,t));
+  updateTrimUI(slot);
+}
+
+function setTrimOut(slot, time) {
+  const vid=vids[slot]; if (!vid||!vid.duration) return;
+  const t=time!==undefined?time:vid.currentTime;
+  trim[slot].out=Math.max(trim[slot].in+0.066,Math.min(vid.duration,t));
+  updateTrimUI(slot);
+}
+
+function resetTrim(slot) {
+  trim[slot]={in:0,out:null};
+  updateTrimUI(slot);
+}
+
+function updateTrimUI(slot) {
+  const vid=vids[slot];
+  const row=document.getElementById('trimRow'+slot);
+  const isVid=mediaType[slot]==='video'&&vid&&vid.duration;
+  if (row) row.style.display=(trimVisible&&isVid)?'flex':'none';
+  if (!isVid) return;
+
+  const dur=vid.duration;
+  const inPt=trim[slot].in;
+  const outPt=trim[slot].out!==null?trim[slot].out:dur;
+  const inPct=(inPt/dur)*100;
+  const outPct=(outPt/dur)*100;
+
+  document.getElementById('trimTcIn'+slot).textContent=fmtTC(inPt);
+  document.getElementById('trimTcOut'+slot).textContent=fmtTC(outPt);
+  document.getElementById('trimDur'+slot).textContent=(outPt-inPt).toFixed(2)+'s';
+  document.getElementById('trimInHandle'+slot).style.left=inPct+'%';
+  document.getElementById('trimOutHandle'+slot).style.left=outPct+'%';
+  const act=document.getElementById('trimActive'+slot);
+  act.style.left=inPct+'%'; act.style.width=(outPct-inPct)+'%';
+
+  // Update seek bar gradient for the primary slot
+  if (trimVisible) updateSeekBarGradient(vids.A?'A':'B');
+}
+
+function updateSeekBarGradient(slot) {
+  const vid=vids[slot];
+  const bar=document.getElementById('vcSeek');
+  // No gradient when no actual trim is set
+  if (!vid||!vid.duration||(!trim[slot].in&&trim[slot].out===null)) {
+    bar.style.background=''; return;
+  }
+  const dur=vid.duration;
+  const inPct=((trim[slot].in||0)/dur)*100;
+  const outPct=((trim[slot].out!==null?trim[slot].out:dur)/dur)*100;
+  bar.style.background=
+    `linear-gradient(to right,var(--bg-raised) ${inPct}%,rgba(42,157,143,.28) ${inPct}%,rgba(42,157,143,.28) ${outPct}%,var(--bg-raised) ${outPct}%)`;
+}
+
+function updateTrimPlayhead(slot) {
+  if (!trimVisible) return;
+  const vid=vids[slot];
+  const ph=document.getElementById('trimPlayhead'+slot);
+  if (!vid||!vid.duration||!ph) return;
+  ph.style.left=(vid.currentTime/vid.duration*100)+'%';
+}
+
+function toggleTrimPanel() {
+  trimVisible=!trimVisible;
+  document.getElementById('trimBar').style.display=trimVisible?'flex':'none';
+  document.getElementById('vcTrimBtn').classList.toggle('on',trimVisible);
+  if (trimVisible) {
+    updateTrimUI('A');
+    updateTrimUI('B');
+    updateTrimPlayhead('A');
+    updateTrimPlayhead('B');
+  } else {
+    // Remove seek bar trim gradient
+    document.getElementById('vcSeek').style.background='';
+  }
+}
+
+function checkTrimBounds() {
+  if (!videoPlaying) return;
+  const vid=vids.A||vids.B; if (!vid) return;
+  // Use the effective out — shortest of A's and B's play-out — as the single stop point.
+  // This naturally handles the "shorter clip" case without separate per-slot polling.
+  const out=getEffectiveOut();
+  if (!isFinite(out)) return;
+  if (vid.currentTime>=out-0.016) {
+    if (videoLoop) {
+      if (vids.A) { vids.A.currentTime=trim.A.in||0; if(vids.A.paused) vids.A.play().catch(()=>{}); }
+      if (vids.B) {
+        vids.B.currentTime=videoSync?(trim.A.in||0):(trim.B.in||0);
+        if(vids.B.paused) vids.B.play().catch(()=>{});
+      }
+    } else {
+      pauseVideos();
+      vid.currentTime=out;
+    }
+  }
+}
+
+// Trim handle drag interactions
+(function(){
+  ['A','B'].forEach(slot=>{
+    ['In','Out'].forEach(side=>{
+      const h=document.getElementById('trim'+side+'Handle'+slot);
+      if (!h) return;
+      h.addEventListener('mousedown',e=>{
+        e.preventDefault(); e.stopPropagation();
+        trimDrag={slot,side:side.toLowerCase()};
+        h.classList.add('th-active');
+      });
+    });
+    // Click on the track background to move nearest handle
+    const track=document.getElementById('trimTrack'+slot);
+    if (!track) return;
+    track.addEventListener('mousedown',e=>{
+      if (e.target!==track&&!e.target.classList.contains('trim-active')&&!e.target.classList.contains('trim-playhead')) return;
+      e.preventDefault();
+      const rect=track.getBoundingClientRect();
+      const pct=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+      const dur=vids[slot]?.duration||0; if (!dur) return;
+      const t=pct*dur;
+      const distIn=Math.abs(t-(trim[slot].in||0));
+      const distOut=Math.abs(t-getTrimOut(slot));
+      if (distIn<=distOut) { setTrimIn(slot,t); trimDrag={slot,side:'in'}; }
+      else                 { setTrimOut(slot,t); trimDrag={slot,side:'out'}; }
+    });
+  });
+
+  document.addEventListener('mousemove',e=>{
+    if (!trimDrag) return;
+    const {slot,side}=trimDrag;
+    const track=document.getElementById('trimTrack'+slot);
+    if (!track) return;
+    const rect=track.getBoundingClientRect();
+    const pct=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+    const dur=vids[slot]?.duration||0; if (!dur) return;
+    if (side==='in') setTrimIn(slot,pct*dur);
+    else             setTrimOut(slot,pct*dur);
+  });
+
+  document.addEventListener('mouseup',()=>{
+    if (trimDrag) {
+      const cap=trimDrag.side==='in'?'In':'Out';
+      const h=document.getElementById('trim'+cap+'Handle'+trimDrag.slot);
+      if (h) h.classList.remove('th-active');
+      trimDrag=null;
+    }
+  });
+})();
+
+function setSpeed(v) {
+  const rate=parseFloat(v);
+  if (vids.A) vids.A.playbackRate=rate;
+  if (vids.B) vids.B.playbackRate=rate;
+}
+
+function updateSeekUI() {
+  const vid=vids.A||vids.B;
+  if (!vid) return;
+  const slot=vids.A?'A':'B';
+  const t=vid.currentTime;
+  const inPt=trim[slot].in||0;
+  // Seek bar and timecode always reflect the effective (shortest-clip) range
+  const effOut=getEffectiveOut();
+  const outPt=isFinite(effOut)?effOut:(vid.duration||0);
+  const trimDur=Math.max(0,outPt-inPt);
+  const trimT=Math.max(0,t-inPt);
+  document.getElementById('vcTime').textContent=fmtTime(trimT)+' / '+fmtTime(trimDur);
+  if (!seekDragging)
+    document.getElementById('vcSeek').value=trimDur>0?Math.round(trimT/trimDur*10000):0;
+  updateTrimPlayhead('A');
+  updateTrimPlayhead('B');
+}
+
+// Seek bar events
+(function(){
+  const bar=document.getElementById('vcSeek');
+  bar.addEventListener('mousedown', ()=>{ seekDragging=true; });
+  bar.addEventListener('mouseup',   ()=>{ seekDragging=false; });
+  bar.addEventListener('input', e=>{
+    const slot=vids.A?'A':'B';
+    const vid=vids[slot]; if (!vid) return;
+    const inPt=trim[slot].in||0;
+    const effOut=getEffectiveOut();
+    const outPt=isFinite(effOut)?effOut:(vid.duration||0);
+    const trimDur=Math.max(0,outPt-inPt);
+    const t=inPt+e.target.value/10000*trimDur;
+    if (vids.A) vids.A.currentTime=t;
+    if (vids.B&&videoSync) vids.B.currentTime=t;
+    if (!videoPlaying) { updateDispCanvases(); schedRender(); }
+    updateSeekUI();
+  });
+})();
+
+// ── Mouse / drag events ───────────────────────────────────────────────────────
+function cpos(e) {
+  const r=mc.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*mc.width/r.width, y:(e.clientY-r.top)*mc.height/r.height};
+}
+
+mc.addEventListener('mousemove', e=>{
+  const p=cpos(e); S.mouse=p;
+  document.getElementById('posInfo').textContent=`x:${Math.round(p.x)} y:${Math.round(p.y)}`;
+
+  if (S.mode!=='picker' && hasAny()) {
+    const c=sampleAt(p.x,p.y); if(c) updateColor(c);
+  }
+
+  mc.style.cursor = S.mode==='magnifier' ? 'none' : S.mode==='slider' ? (S.dragging?'ew-resize':'default') : 'crosshair';
+  schedOverlay();
+});
+
+mc.addEventListener('mousedown', e=>{
+  if (S.mode==='slider') {
+    S.dragging=true;
+    const p=cpos(e); S.slider=Math.max(0,Math.min(1,p.x/mc.width));
+    schedRender();
+  }
+});
+
+mc.addEventListener('mouseup', e=>{
+  if (S.mode==='picker' && hasAny()) {
+    const p=cpos(e); const c=sampleAtFull(p.x,p.y);
+    if(c){updateColor(c); addSwatch(c);}
+  }
+});
+
+mc.addEventListener('mouseleave', ()=>{
+  // Don't reset S.dragging here — document mouseup handles that,
+  // allowing the slider to keep tracking even when the mouse leaves the canvas.
+  octx.clearRect(0,0,oc.width,oc.height);
+});
+
+// Document-level drag tracking: slider continues working outside the canvas
+document.addEventListener('mousemove', e=>{
+  if (!S.dragging) return;
+  const r=mc.getBoundingClientRect();
+  const x=(e.clientX-r.left)*mc.width/r.width;
+  S.slider=Math.max(0,Math.min(1,x/mc.width));
+  schedRender();
+});
+
+document.addEventListener('mouseup', ()=>{
+  S.dragging=false;
+});
+
+mc.addEventListener('wheel', e=>{
+  e.preventDefault();
+  if (S.mode==='magnifier') S.magR=Math.max(40,Math.min(220,S.magR-e.deltaY*.35));
+},{passive:false});
+
+document.addEventListener('paste', e=>{
+  const items=[...e.clipboardData.items];
+  const item=items.find(i=>i.type.startsWith('image/')||i.type.startsWith('video/'));
+  if (!item) return;
+  autoLoad(item.getAsFile());
+});
+
+// Hidden file input for click-to-browse (Open button / canvas background click)
+document.getElementById('mainFileInput').addEventListener('change', e=>{
+  if (e.target.files[0]) autoLoad(e.target.files[0]);
+});
+
+// Click on the dark canvas background (outside the canvas image) to browse
+document.getElementById('canvasWrap').addEventListener('click', e=>{
+  if (e.target.id === 'canvasWrap') browseFile();
+});
+
+function fileInput(e, slot) { if(e.target.files[0]) loadFile(e.target.files[0],slot); }
+function dzOver(e,s)  { e.preventDefault(); document.getElementById('dz'+s).classList.add('over'); }
+function dzLeave(s)   { document.getElementById('dz'+s).classList.remove('over'); }
+function dzDrop(e,s)  { e.preventDefault(); dzLeave(s); const f=e.dataTransfer.files[0]; if(f) loadFile(f,s); }
+function canvasDrop(e){ e.preventDefault(); const f=e.dataTransfer.files[0]; if(f) autoLoad(f); }
+
+// ── Tools ─────────────────────────────────────────────────────────────────────
+function setMode(m) {
+  S.mode=m;
+  ['Slider','Magnifier','Picker'].forEach(n=>
+    document.getElementById('btn'+n).classList.toggle('on',n.toLowerCase()===m));
+  mc.style.cursor=m==='magnifier'?'none':m==='picker'?'crosshair':'default';
+  octx.clearRect(0,0,oc.width,oc.height);
+  schedRender();
+}
+
+function setZoom(v) {
+  S.zoom=parseFloat(v);
+  document.getElementById('zoomLbl').textContent=v+'×';
+}
+
+// ── Keyboard ──────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e=>{
+  // Space must be handled before the INPUT guard — the seek bar is an input and
+  // it steals focus after scrubbing, so without this the spacebar stops working.
+  if (e.key===' ') { e.preventDefault(); if(hasVid()) togglePlay(); return; }
+  if (e.key==='Home' && hasVid()) { e.preventDefault(); goToStart(); return; }
+  if (e.key==='End'  && hasVid()) { e.preventDefault(); goToEnd();   return; }
+  // Cmd/Ctrl+O — open file browser (auto-routes to empty slot)
+  if ((e.metaKey||e.ctrlKey) && e.key==='o') { e.preventDefault(); browseFile(); return; }
+  if (e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+  if (e.key==='s'||e.key==='S') setMode('slider');
+  if (e.key==='m'||e.key==='M') setMode('magnifier');
+  if (e.key==='p'||e.key==='P') setMode('picker');
+  if (e.key==='a'||e.key==='A') activateSlot('A');
+  if (e.key==='b'||e.key==='B') activateSlot('B');
+  if (e.key===',' && hasVid()) stepFrame(-1);
+  if (e.key==='.' && hasVid()) stepFrame(1);
+  if ((e.key==='l'||e.key==='L') && hasVid()) toggleLoop();
+  if ((e.key==='t'||e.key==='T') && hasVid()) toggleTrimPanel();
+  if ((e.key==='i'||e.key==='I') && trimVisible && hasVid()) {
+    const s=vids.A?'A':'B'; setTrimIn(s);
+  }
+  if ((e.key==='o'||e.key==='O') && trimVisible && hasVid()) {
+    const s=vids.A?'A':'B'; setTrimOut(s);
+  }
+  if ((e.key==='ArrowLeft'||e.key==='ArrowRight') && hasVid()) {
+    e.preventDefault();
+    const wasPlaying=videoPlaying; if(wasPlaying) pauseVideos();
+    const dt=(e.shiftKey?5:1/30)*(e.key==='ArrowRight'?1:-1);
+    if(vids.A) {
+      const lo=trim.A.in||0, hi=isFinite(getTrimOut('A'))?getTrimOut('A'):vids.A.duration||0;
+      vids.A.currentTime=Math.max(lo,Math.min(hi,vids.A.currentTime+dt));
+    }
+    if(vids.B&&videoSync) {
+      const lo=trim.B.in||0, hi=isFinite(getTrimOut('B'))?getTrimOut('B'):vids.B.duration||0;
+      vids.B.currentTime=Math.max(lo,Math.min(hi,vids.B.currentTime+dt));
+    }
+    updateDispCanvases(); schedRender(); updateSeekUI();
+  }
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+window.addEventListener('resize', ()=>{ resizeCanvas(); updateDispCanvases(); schedRender(); });
+if (navigator.platform.toLowerCase().includes('mac') || navigator.userAgent.includes('Mac'))
+  document.getElementById('toolbar').classList.add('mac');
+activateSlot('A');
+
+// Clean teardown — stop all media and cancel loops before the window closes.
+// Without this, active video elements or rAF loops can cause a GPU/renderer
+// process crash that macOS surfaces as "app quit unexpectedly".
+window.addEventListener('beforeunload', () => {
+  // Cancel video render loop
+  stopVidLoop();
+  _rPending = false;
+  _oPending = false;
+
+  // Pause and unload video elements
+  ['A','B'].forEach(s => {
+    if (vids[s]) {
+      vids[s].pause();
+      vids[s].removeAttribute('src');
+      vids[s].load();
+    }
+    if (blobUrls[s]) {
+      URL.revokeObjectURL(blobUrls[s]);
+      blobUrls[s] = null;
+    }
+  });
+
+  // Clear canvases
+  ctx.clearRect(0, 0, mc.width, mc.height);
+  octx.clearRect(0, 0, oc.width, oc.height);
+});
+</script>
+</body>
+</html>
